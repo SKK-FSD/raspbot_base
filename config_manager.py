@@ -16,6 +16,7 @@ HARD_PWM_MAX = 255
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "active_preset": "low",
+    "allow_strafe": False,
     "speed_presets": {
         "low": {"label": "저속 (정밀/튜닝)", "max_linear_pwm": 65, "steering_gain": 0.95},
         "mid": {"label": "중속 (기본 주행)", "max_linear_pwm": 105, "steering_gain": 0.72},
@@ -70,6 +71,7 @@ def validate_config(raw: Dict[str, Any]) -> Dict[str, Any]:
 
     cfg["global_max_pwm"] = int(_clamp(int(cfg.get("global_max_pwm", 180)), 30, HARD_PWM_MAX))
     cfg["deadzone_pwm"] = int(_clamp(int(cfg.get("deadzone_pwm", 20)), 0, 80))
+    cfg["allow_strafe"] = bool(cfg.get("allow_strafe", False))
 
     # Presets validation
     presets = cfg.get("speed_presets", {})

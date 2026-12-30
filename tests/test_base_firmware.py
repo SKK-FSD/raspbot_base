@@ -206,5 +206,17 @@ class TestRaspbotBaseFirmware(unittest.TestCase):
             rt["watchdog"].stop(); rt["camera"].stop(); rt["driver"].close()
 
 
+
+    def test_allow_strafe_lock_2dof_vs_3dof(self) -> None:
+        self.cfg.update({"allow_strafe": False, "active_preset": "mid"}, persist=False)
+        self.assertEqual(self.ctrl.compute_pwms(0.0, 1.0, 0.0), [0, 0, 0, 0])
+        self.cfg.update({"allow_strafe": True, "active_preset": "mid"}, persist=False)
+        pwms = self.ctrl.compute_pwms(0.0, 1.0, 0.0)
+        self.assertGreater(pwms[0], 0)
+        self.assertLess(pwms[1], 0)
+        self.assertLess(pwms[2], 0)
+        self.assertGreater(pwms[3], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
