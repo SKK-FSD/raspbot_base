@@ -34,14 +34,13 @@ class MotorController:
 
     def compute_pwms(self, vx: float, vy: float, wz: float) -> List[int]:
         """Compute calibrated [M1, M2, M3, M4] PWM values without sending to hardware."""
+        cfg = self.config_manager.get()
         vx = _clamp(float(vx), -1.0, 1.0)
-        vy = _clamp(float(vy), -1.0, 1.0)
+        vy = _clamp(float(vy), -1.0, 1.0) if cfg.get("allow_strafe", False) else 0.0
         wz = _clamp(float(wz), -1.0, 1.0)
 
         if abs(vx) < 1e-3 and abs(vy) < 1e-3 and abs(wz) < 1e-3:
             return [0, 0, 0, 0]
-
-        cfg = self.config_manager.get()
         preset_name = cfg["active_preset"]
         preset = cfg["speed_presets"][preset_name]
         max_lin = float(preset["max_linear_pwm"])
@@ -91,9 +90,10 @@ class MotorController:
 
     def drive(self, vx: float, vy: float, wz: float) -> List[int]:
         """Apply (vx, vy, wz) command to hardware."""
-        pwms = self.compute_pwms(vx, vy, wz)
+        eff_vy = vy if self.config_manager.get().get("allow_strafe", False) else 0.0
+        pwms = self.compute_pwms(vx, eff_vy, wz)
         with self._lock:
-            self._last_cmd = (vx, vy, wz)
+            self._last_cmd = (vx, eff_vy, wz)
             self._last_pwms = pwms
             self.driver.set_all_motors(pwms)
         return list(pwms)

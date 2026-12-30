@@ -141,6 +141,24 @@
     .tab-panel.active { display: block; }
 
     /* Drive Tab */
+    .drive-dof-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px;
+    }
+    .dof-btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+      font-size: 12px; font-weight: 800; padding: 9px 6px; border-radius: 10px; cursor: pointer;
+    }
+    .dof-btn.active { background: #0c4a6e; border-color: var(--blue); color: #fff; }
+    .strafe-row {
+      display: none; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 260px; margin-top: 10px;
+    }
+    .strafe-row.show { display: grid; }
+    .strafe-btn {
+      border: 1px solid var(--border); background: var(--card2); color: var(--text);
+      font-size: 13px; font-weight: 800; padding: 11px 8px; border-radius: 10px;
+      cursor: pointer; user-select: none; touch-action: none;
+    }
+    .strafe-btn:active { background: #0c4a6e; border-color: var(--blue); }
     .preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
     .preset-btn {
       padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border);
@@ -288,6 +306,11 @@
 
   <!-- DRIVE TAB -->
   <div id="panel-drive" class="tab-panel active">
+    <div class="drive-dof-row">
+      <button class="dof-btn active" id="dof-car" onclick="setAllowStrafe(false)">🚗 자동차 모드 (2-DOF · 횡이동 잠금)</button>
+      <button class="dof-btn" id="dof-mecanum" onclick="setAllowStrafe(true)">🦀 메카넘 전방향 (3-DOF · 전체 동작)</button>
+    </div>
+
     <div class="preset-row">
       <button class="preset-btn" id="preset-low" onclick="selectPreset('low')">저속<small id="psub-low">정밀/튜닝</small></button>
       <button class="preset-btn" id="preset-mid" onclick="selectPreset('mid')">중속<small id="psub-mid">기본 주행</small></button>
@@ -299,6 +322,10 @@
         <div class="joy-cross-h"></div>
         <div class="joy-cross-v"></div>
         <div class="joy-knob" id="joy-knob"></div>
+      </div>
+      <div class="strafe-row" id="strafe-row">
+        <button class="strafe-btn" onpointerdown="startStrafe(-1)" onpointerup="stopStrafe()" onpointercancel="stopStrafe()" onpointerleave="stopStrafe()">⬅ 좌 횡이동 (Q)</button>
+        <button class="strafe-btn" onpointerdown="startStrafe(1)" onpointerup="stopStrafe()" onpointercancel="stopStrafe()" onpointerleave="stopStrafe()">우 횡이동 (E) ➡</button>
       </div>
       <div class="joy-readout" id="joy-readout">vx: 0.00  |  wz: 0.00</div>
       <div class="kb-hint">폰: 원 안을 터치 드래그 (손 떼면 즉시 정지) · PC: W/A/S/D 또는 방향키, Space 비상정지</div>
@@ -543,6 +570,7 @@ async function loadConfig() {
 }
 
 function renderTuningUI() {
+  renderDofMode();
   const names = ["M1 좌전", "M2 좌후", "M3 우전", "M4 우후"];
   const mgrid = document.getElementById("motor-test-grid");
   mgrid.innerHTML = names.map((nm, i) => `
@@ -740,6 +768,45 @@ document.addEventListener("visibilitychange", () => {
 
 connectWS();
 loadConfig();
+
+  function renderDofMode() {
+    const allow = Boolean(cfg && cfg.allow_strafe);
+    document.getElementById("dof-car").classList.toggle("active", !allow);
+    document.getElementById("dof-mecanum").classList.toggle("active", allow);
+    document.getElementById("strafe-row").classList.toggle("show", allow);
+  }
+  async function setAllowStrafe(allow) {
+    if (!cfg) return;
+    cfg.allow_strafe = Boolean(allow);
+    renderDofMode();
+    await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allow_strafe: Boolean(allow), _persist: true }),
+    });
+    toast(allow ? "메카넘 전방향 (3-DOF) 활성화" : "자동차 모드 (2-DOF · 횡이동 잠금)");
+  }
+  function startStrafe(dir) {
+    if (!cfg || !cfg.allow_strafe) return;
+    joyActive = true;
+    joyCmd = { vx: 0, vy: dir, wz: 0 };
+    sendDrive(0, dir, 0);
+  }
+  function stopStrafe() {
+    if (!joyActive) return;
+    joyActive = false;
+    sendStop();
+  }
+  window.addEventListener("keydown", (e) => {
+    if (!cfg || !cfg.allow_strafe) return;
+    const k = e.key.toLowerCase();
+    if (k === "q") sendDrive(0, -1, 0);
+    if (k === "e") sendDrive(0, 1, 0);
+  });
+  window.addEventListener("keyup", (e) => {
+    const k = e.key.toLowerCase();
+    if (k === "q" || k === "e") sendStop();
+  });
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
