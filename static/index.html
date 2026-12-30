@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Raspbot V2" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <title>Raspbot V2 Base 컨트롤러</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #131c31;
+      --card2: #1a2540;
+      --border: #263554;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans KR", "Malgun Gothic", sans-serif;
+      overscroll-behavior: none;
+    }
+    .app { max-width: 780px; margin: 0 auto; padding: max(10px, env(safe-area-inset-top)) 12px max(28px, env(safe-area-inset-bottom)); }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .brand { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand span { color: var(--blue); }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px;
+      background: var(--card2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .badge.ok { color: #86efac; border-color: #166534; background: #052e16; }
+    .badge.warn { color: #fde68a; border-color: #92400e; background: #451a03; }
+    .badge.err { color: #fca5a5; border-color: #991b1b; background: #450a0a; }
+
+    /* Camera Box */
+    .cam-wrap {
+      position: relative; background: #020617; border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; margin-bottom: 10px;
+      aspect-ratio: 4 / 3; max-height: 290px; width: 100%;
+    }
+    .cam-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .cam-overlay-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+    }
+    .cam-btn {
+      pointer-events: auto; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(15,23,42,0.78); color: var(--text);
+      font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 8px; cursor: pointer;
+    }
+    .cam-btn.active { border-color: var(--green); color: #86efac; }
+
+    /* State Machine Mode Bar */
+    .mode-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr) 1.15fr;
+      gap: 6px; margin-bottom: 10px;
+    }
+    .mode-btn {
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+      font-size: 12px; font-weight: 800; padding: 11px 6px; border-radius: 10px;
+      cursor: pointer; text-align: center; transition: 0.12s;
+    }
+    .mode-btn.active-NORMAL { background: #0c4a6e; border-color: var(--blue); color: #fff; }
+    .mode-btn.active-AUTO_RULE { background: #3b0764; border-color: var(--purple); color: #fff; }
+    .mode-btn.active-AUTO_E2E { background: #451a03; border-color: var(--amber); color: #fff; }
+    .mode-btn.estop {
+      background: #7f1d1d; border-color: var(--red); color: #fff; font-size: 13px;
+    }
+    .mode-btn.estop.active-ESTOP {
+      background: var(--red); box-shadow: 0 0 14px rgba(239,68,68,0.6);
+    }
+
+    .banner {
+      display: none; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px;
+      font-size: 13px; font-weight: 700; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .banner.show { display: flex; }
+    .banner.estop { background: #450a0a; border: 1px solid var(--red); color: #fecaca; }
+    .banner.paused { background: #451a03; border: 1px solid var(--amber); color: #fde68a; }
+    .banner.info { background: #1e1b4b; border: 1px solid var(--purple); color: #e9d5ff; }
+    .banner button {
+      border: none; padding: 7px 12px; border-radius: 8px; font-weight: 800;
+      cursor: pointer; background: #fff; color: #0f172a; font-size: 12px; white-space: nowrap;
+    }
+
+    /* Speed % + RGB LED Bar + OLED Preview */
+    .ind-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; margin-bottom: 8px;
+      display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; align-items: center;
+    }
+    .spd-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
+    .spd-top span { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .spd-top strong { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+    .led-strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+    .led-seg {
+      height: 11px; border-radius: 4px; background: #1e293b; border: 1px solid #334155;
+      transition: background 0.1s, box-shadow 0.1s;
+    }
+    .oled-box {
+      background: #020617; border: 1px solid #334155; border-radius: 7px;
+      padding: 6px 8px; font-family: "DejaVu Sans Mono", ui-monospace, monospace;
+      font-size: 10px; line-height: 1.35; color: #7dd3fc; white-space: pre;
+    }
+
+    /* PWM Telemetry Strip */
+    .pwm-strip {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;
+    }
+    .pwm-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 8px; text-align: center;
+    }
+    .pwm-box .lbl { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .pwm-box .val { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--blue); }
+
+    /* Tabs */
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .tab-btn {
+      padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--card2); border-color: var(--blue); color: #fff; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Drive Tab */
+    .preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .preset-btn {
+      padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .preset-btn.active { background: #064e3b; border-color: var(--green); color: #fff; }
+    .preset-btn small { display: block; font-weight: 500; font-size: 10px; opacity: 0.85; margin-top: 2px; }
+
+    .joy-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    .joy-zone {
+      position: relative; width: 220px; height: 220px; border-radius: 50%;
+      background: radial-gradient(circle, #1e293b 0%, #0f172a 75%);
+      border: 2px solid var(--border);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .joy-cross-h, .joy-cross-v {
+      position: absolute; background: rgba(148,163,184,0.2); pointer-events: none;
+    }
+    .joy-cross-h { left: 10%; right: 10%; top: 50%; height: 1px; }
+    .joy-cross-v { top: 10%; bottom: 10%; left: 50%; width: 1px; }
+    .joy-knob {
+      position: absolute; width: 68px; height: 68px; border-radius: 50%;
+      left: 50%; top: 50%; transform: translate(-50%, -50%);
+      background: linear-gradient(145deg, #38bdf8, #0284c7);
+      box-shadow: 0 6px 18px rgba(56,189,248,0.4);
+      pointer-events: none;
+    }
+    .joy-readout { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .kb-hint { font-size: 11px; color: var(--muted); text-align: center; }
+
+    /* Tuning Tab */
+    .section {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 10px;
+    }
+    .section h3 {
+      margin: 0 0 10px; font-size: 13px; color: var(--blue);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .motor-test-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .motor-row {
+      background: var(--card2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .mini-btn {
+      border: 1px solid var(--border); background: #0f172a; color: var(--text);
+      font-size: 11px; font-weight: 700; padding: 6px 8px; border-radius: 6px; cursor: pointer;
+    }
+    .mini-btn.inv { border-color: var(--amber); color: #fde68a; background: #451a03; }
+
+    .slider-row { margin-bottom: 10px; }
+    .slider-head {
+      display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;
+    }
+    .slider-head strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; accent-color: var(--blue); height: 24px; }
+
+    .action-bar { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 8px; }
+    .btn-primary {
+      border: none; background: var(--blue); color: #0b1120;
+      font-weight: 800; font-size: 14px; padding: 12px; border-radius: 10px; cursor: pointer;
+    }
+    .btn-secondary {
+      border: 1px solid var(--border); background: var(--card2); color: var(--text);
+      font-weight: 700; font-size: 13px; padding: 12px; border-radius: 10px; cursor: pointer;
+    }
+    .toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; border: 1px solid var(--blue); color: #fff;
+      padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 99;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">Raspbot V2 <span>Base</span></div>
+    <div class="badges">
+      <span id="badge-ws" class="badge warn">연결 중...</span>
+      <span id="badge-hw" class="badge">HW</span>
+      <span id="badge-wd" class="badge ok">WD 정상</span>
+    </div>
+  </div>
+
+  <div class="cam-wrap">
+    <img id="cam-img" src="/video_feed" alt="Camera Stream" />
+    <div class="cam-overlay-top">
+      <span id="badge-state" class="badge ok">NORMAL</span>
+      <button id="btn-guide" class="cam-btn active" onclick="toggleGuideline()">가이드라인 ON</button>
+    </div>
+  </div>
+
+  <!-- State Machine Direct Selector -->
+  <div class="mode-grid">
+    <button class="mode-btn" id="mode-NORMAL" onclick="setMode('NORMAL')">수동<br/>NORMAL</button>
+    <button class="mode-btn" id="mode-AUTO_RULE" onclick="setMode('AUTO_RULE')">자율<br/>Rule</button>
+    <button class="mode-btn" id="mode-AUTO_E2E" onclick="setMode('AUTO_E2E')">자율<br/>E2E</button>
+    <button class="mode-btn estop" id="mode-ESTOP" onclick="triggerEstop()">E-STOP<br/>비상정지</button>
+  </div>
+
+  <div id="banner-estop" class="banner estop">
+    <span>E-STOP 작동 중 — 모든 모터가 잠겼습니다.</span>
+    <button onclick="releaseEstop()">E-STOP 해제</button>
+  </div>
+  <div id="banner-paused" class="banner paused">
+    <span>PAUSED (수신호/일시정지) — 모터 정지 상태</span>
+    <button onclick="sendGestureTest('GO')">재개 (GO)</button>
+  </div>
+  <div id="banner-auto" class="banner info">
+    <span id="banner-auto-text">자율주행 모듈 대기 중 (Base 펌웨어 안전 정지 유지)</span>
+    <button onclick="setMode('NORMAL')">수동 복귀</button>
+  </div>
+
+  <!-- Normalized Speed % + RGB LED Bar + OLED Preview -->
+  <div class="ind-card">
+    <div>
+      <div class="spd-top">
+        <span>속도 게이지 (RGB LED 연동)</span>
+        <strong id="speed-pct">0%</strong>
+      </div>
+      <div class="led-strip" id="led-strip">
+        <div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div>
+        <div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div>
+      </div>
+    </div>
+    <div class="oled-box" id="oled-preview">OLED 대기 중...</div>
+  </div>
+
+  <div class="pwm-strip">
+    <div class="pwm-box"><div class="lbl">M1 좌전</div><div class="val" id="pwm-0">0</div></div>
+    <div class="pwm-box"><div class="lbl">M2 좌후</div><div class="val" id="pwm-1">0</div></div>
+    <div class="pwm-box"><div class="lbl">M3 우전</div><div class="val" id="pwm-2">0</div></div>
+    <div class="pwm-box"><div class="lbl">M4 우후</div><div class="val" id="pwm-3">0</div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabbtn-drive" onclick="switchTab('drive')">주행 컨트롤러</button>
+    <button class="tab-btn" id="tabbtn-tune" onclick="switchTab('tune')">모터·조향·PTZ 튜닝</button>
+  </div>
+
+  <!-- DRIVE TAB -->
+  <div id="panel-drive" class="tab-panel active">
+    <div class="preset-row">
+      <button class="preset-btn" id="preset-low" onclick="selectPreset('low')">저속<small id="psub-low">정밀/튜닝</small></button>
+      <button class="preset-btn" id="preset-mid" onclick="selectPreset('mid')">중속<small id="psub-mid">기본 주행</small></button>
+      <button class="preset-btn" id="preset-high" onclick="selectPreset('high')">고속<small id="psub-high">테스트</small></button>
+    </div>
+
+    <div class="joy-card">
+      <div class="joy-zone" id="joy-zone">
+        <div class="joy-cross-h"></div>
+        <div class="joy-cross-v"></div>
+        <div class="joy-knob" id="joy-knob"></div>
+      </div>
+      <div class="joy-readout" id="joy-readout">vx: 0.00  |  wz: 0.00</div>
+      <div class="kb-hint">폰: 원 안을 터치 드래그 (손 떼면 즉시 정지) · PC: W/A/S/D 또는 방향키, Space 비상정지</div>
+    </div>
+  </div>
+
+  <!-- TUNING TAB -->
+  <div id="panel-tune" class="tab-panel">
+    <div class="section">
+      <h3>1. 배선 점검 (M1~M4 0.5초 개별 테스트 & 방향 반전)</h3>
+      <div class="motor-test-grid" id="motor-test-grid"></div>
+    </div>
+
+    <div class="section">
+      <h3>2. 직진 트림 (좌우 쏠림 보정) & 데드존 / 최대 PWM</h3>
+      <div id="trim-sliders"></div>
+      <div class="slider-row">
+        <div class="slider-head"><span>데드존 최소 PWM</span><strong id="val-deadzone">20</strong></div>
+        <input type="range" id="sl-deadzone" min="0" max="60" step="1" oninput="onBasicTuneChange()" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>전체 최대 PWM 상한</span><strong id="val-globalmax">180</strong></div>
+        <input type="range" id="sl-globalmax" min="60" max="255" step="5" oninput="onBasicTuneChange()" />
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>3. 3단 속도 프리셋별 전진 속도 & 조향 게인</h3>
+      <div id="preset-sliders"></div>
+    </div>
+
+    <div class="section">
+      <h3>
+        <span>4. PTZ 카메라 영점 & 시야각 (Tilt 최대 110°)</span>
+        <button class="mini-btn" onclick="ptzHome()">영점 복귀</button>
+      </h3>
+      <div class="slider-row">
+        <div class="slider-head"><span>Pan 좌우 각도 (0°~180°)</span><strong id="val-pan">90°</strong></div>
+        <input type="range" id="sl-pan" min="0" max="180" step="1" oninput="onPtzSlide()" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span>Tilt 상하 각도 (0°~110° 안전제한)</span><strong id="val-tilt">45°</strong></div>
+        <input type="range" id="sl-tilt" min="0" max="110" step="1" oninput="onPtzSlide()" />
+      </div>
+      <button class="btn-secondary" style="width:100%" onclick="savePtzCenter()">현재 각도를 PTZ 영점으로 저장</button>
+    </div>
+
+    <div class="section">
+      <h3>5. 수신호 State Machine 동작 테스트 (디버그)</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="btn-secondary" onclick="sendGestureTest('STOP')">✋ STOP 시뮬레이션</button>
+        <button class="btn-secondary" onclick="sendGestureTest('GO')">👍 GO 시뮬레이션</button>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="btn-primary" onclick="saveConfig()">config.json 영구 저장</button>
+      <button class="btn-secondary" onclick="resetConfig()">기본값 초기화</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let ws = null;
+let cfg = null;
+let currentState = "NORMAL";
+let showGuideline = true;
+let joyActive = false;
+let joyCmd = { vx: 0, vy: 0, wz: 0 };
+let keysDown = new Set();
+let hbTimer = null;
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => el.classList.remove("show"), 2000);
+}
+
+function switchTab(name) {
+  document.getElementById("panel-drive").classList.toggle("active", name === "drive");
+  document.getElementById("panel-tune").classList.toggle("active", name === "tune");
+  document.getElementById("tabbtn-drive").classList.toggle("active", name === "drive");
+  document.getElementById("tabbtn-tune").classList.toggle("active", name === "tune");
+}
+
+function connectWS() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws/control`);
+  ws.onopen = () => {
+    const b = document.getElementById("badge-ws");
+    b.textContent = "WS 연결됨"; b.className = "badge ok";
+  };
+  ws.onclose = () => {
+    const b = document.getElementById("badge-ws");
+    b.textContent = "재연결 중..."; b.className = "badge err";
+    setTimeout(connectWS, 1200);
+  };
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "status") renderStatus(msg.data);
+  };
+}
+
+function sendDrive(vx, vy, wz) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "drive", vx, vy, wz }));
+  }
+  document.getElementById("joy-readout").textContent =
+    `vx: ${vx.toFixed(2)}  |  wz: ${wz.toFixed(2)}`;
+}
+
+function sendStop() {
+  joyCmd = { vx: 0, vy: 0, wz: 0 };
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "stop" }));
+  }
+  document.getElementById("joy-readout").textContent = "vx: 0.00  |  wz: 0.00";
+}
+
+function renderStatus(st) {
+  currentState = st.state.state;
+  const hw = document.getElementById("badge-hw");
+  hw.textContent = st.is_mock ? "MOCK 모드" : "Raspbot 실기";
+  hw.className = st.is_mock ? "badge warn" : "badge ok";
+
+  const wd = document.getElementById("badge-wd");
+  wd.textContent = st.watchdog.triggered ? "WD 정지됨" : "WD 정상";
+  wd.className = st.watchdog.triggered ? "badge warn" : "badge ok";
+
+  const bs = document.getElementById("badge-state");
+  bs.textContent = currentState;
+  bs.className = "badge " + (currentState === "ESTOP" ? "err" : currentState === "PAUSED" ? "warn" : "ok");
+
+  ["NORMAL", "AUTO_RULE", "AUTO_E2E", "ESTOP"].forEach(m => {
+    const el = document.getElementById("mode-" + m);
+    el.className = "mode-btn" + (m === "ESTOP" ? " estop" : "") + (currentState === m ? ` active-${m}` : "");
+  });
+
+  document.getElementById("banner-estop").classList.toggle("show", currentState === "ESTOP");
+  document.getElementById("banner-paused").classList.toggle("show", currentState === "PAUSED");
+  const autoNotice = st.state.auto_stub_notice || "";
+  document.getElementById("banner-auto").classList.toggle("show", !!autoNotice);
+  if (autoNotice) document.getElementById("banner-auto-text").textContent = autoNotice;
+
+  if (st.indicator) {
+    const ind = st.indicator;
+    document.getElementById("speed-pct").textContent = `${ind.speed_pct}%`;
+    const segs = document.querySelectorAll("#led-strip .led-seg");
+    segs.forEach((seg, idx) => {
+      if (idx < ind.led_lit) {
+        seg.style.background = ind.rgb_hex;
+        seg.style.borderColor = ind.rgb_hex;
+        seg.style.boxShadow = `0 0 8px ${ind.rgb_hex}`;
+      } else {
+        seg.style.background = "#1e293b";
+        seg.style.borderColor = "#334155";
+        seg.style.boxShadow = "none";
+      }
+    });
+    if (ind.oled_lines) {
+      document.getElementById("oled-preview").textContent = ind.oled_lines.join("\n");
+    }
+  }
+
+  (st.motor.pwms || [0,0,0,0]).forEach((p, i) => {
+    document.getElementById("pwm-" + i).textContent = p;
+  });
+
+  ["low", "mid", "high"].forEach(p => {
+    document.getElementById("preset-" + p).classList.toggle("active", st.active_preset === p);
+  });
+
+  showGuideline = !!st.show_guideline;
+  const bg = document.getElementById("btn-guide");
+  bg.textContent = showGuideline ? "가이드라인 ON" : "가이드라인 OFF";
+  bg.classList.toggle("active", showGuideline);
+}
+
+async function api(url, body) {
+  const res = await fetch(url, {
+    method: body !== undefined ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    toast(data.detail || "요청 실패");
+    throw new Error(data.detail || "API error");
+  }
+  return data;
+}
+
+async function setMode(mode) {
+  const d = await api("/api/mode", { mode });
+  renderStatus(d.status);
+  toast(`모드 전환: ${d.status.state.state}`);
+}
+async function triggerEstop() {
+  sendStop();
+  const d = await api("/api/estop", {});
+  renderStatus(d.status);
+  toast("E-STOP 비상 정지!");
+}
+async function releaseEstop() {
+  const d = await api("/api/estop/release", {});
+  renderStatus(d.status);
+  toast("E-STOP 해제 -> NORMAL");
+}
+async function sendGestureTest(cmd) {
+  const d = await api("/api/gesture/test", { cmd, immediate: true });
+  renderStatus(d.status);
+  toast(`수신호 ${cmd} -> ${d.status.state.state}`);
+}
+async function toggleGuideline() {
+  showGuideline = !showGuideline;
+  await api("/api/camera/guideline", { enabled: showGuideline });
+  const bg = document.getElementById("btn-guide");
+  bg.textContent = showGuideline ? "가이드라인 ON" : "가이드라인 OFF";
+  bg.classList.toggle("active", showGuideline);
+}
+function selectPreset(p) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: "preset", preset: p }));
+  }
+  api("/api/config", { active_preset: p });
+  toast(`속도 프리셋: ${p.toUpperCase()}`);
+}
+
+async function loadConfig() {
+  cfg = await api("/api/config");
+  const st = await api("/api/status");
+  renderStatus(st);
+  renderTuningUI();
+  document.getElementById("sl-pan").value = st.ptz.pan;
+  document.getElementById("val-pan").textContent = st.ptz.pan + "°";
+  document.getElementById("sl-tilt").value = st.ptz.tilt;
+  document.getElementById("val-tilt").textContent = st.ptz.tilt + "°";
+}
+
+function renderTuningUI() {
+  const names = ["M1 좌전", "M2 좌후", "M3 우전", "M4 우후"];
+  const mgrid = document.getElementById("motor-test-grid");
+  mgrid.innerHTML = names.map((nm, i) => `
+    <div class="motor-row">
+      <strong style="font-size:12px;">${nm}</strong>
+      <div style="display:flex;gap:4px;">
+        <button class="mini-btn" onclick="testMotor(${i})">0.5초 테스트</button>
+        <button class="mini-btn ${cfg.motor_invert[i] < 0 ? 'inv' : ''}" onclick="toggleInvert(${i})">
+          ${cfg.motor_invert[i] < 0 ? '반전됨' : '정방향'}
+        </button>
+      </div>
+    </div>
+  `).join("");
+
+  const tdiv = document.getElementById("trim-sliders");
+  tdiv.innerHTML = names.map((nm, i) => `
+    <div class="slider-row">
+      <div class="slider-head"><span>${nm} 트림 계수</span><strong id="val-trim-${i}">${cfg.motor_trim[i].toFixed(2)}</strong></div>
+      <input type="range" id="sl-trim-${i}" min="0.70" max="1.30" step="0.02" value="${cfg.motor_trim[i]}" oninput="onBasicTuneChange()" />
+    </div>
+  `).join("");
+
+  document.getElementById("sl-deadzone").value = cfg.deadzone_pwm;
+  document.getElementById("val-deadzone").textContent = cfg.deadzone_pwm;
+  document.getElementById("sl-globalmax").value = cfg.global_max_pwm;
+  document.getElementById("val-globalmax").textContent = cfg.global_max_pwm;
+
+  const pdiv = document.getElementById("preset-sliders");
+  pdiv.innerHTML = ["low", "mid", "high"].map(k => {
+    const p = cfg.speed_presets[k];
+    document.getElementById("psub-" + k).textContent = `PWM ${p.max_linear_pwm} · 조향 ${p.steering_gain}`;
+    return `
+      <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:8px;">
+        <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:#e2e8f0;">${p.label}</div>
+        <div class="slider-row">
+          <div class="slider-head"><span>최대 전진 PWM</span><strong id="val-pwm-${k}">${p.max_linear_pwm}</strong></div>
+          <input type="range" id="sl-pwm-${k}" min="30" max="220" step="5" value="${p.max_linear_pwm}" oninput="onPresetTuneChange('${k}')" />
+        </div>
+        <div class="slider-row" style="margin-bottom:0;">
+          <div class="slider-head"><span>조향 게인 (steering_gain)</span><strong id="val-sg-${k}">${p.steering_gain.toFixed(2)}</strong></div>
+          <input type="range" id="sl-sg-${k}" min="0.20" max="1.50" step="0.05" value="${p.steering_gain}" oninput="onPresetTuneChange('${k}')" />
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function testMotor(id) {
+  toast(`M${id + 1} 0.5초 테스트 중...`);
+  await api("/api/motor/test", { motor_id: id, pwm: 55, duration_sec: 0.5 });
+}
+async function toggleInvert(id) {
+  cfg.motor_invert[id] = cfg.motor_invert[id] < 0 ? 1 : -1;
+  await api("/api/config", { motor_invert: cfg.motor_invert });
+  renderTuningUI();
+  toast(`M${id + 1} 방향 ${cfg.motor_invert[id] < 0 ? "반전" : "정방향"}`);
+}
+function onBasicTuneChange() {
+  for (let i = 0; i < 4; i++) {
+    const v = parseFloat(document.getElementById("sl-trim-" + i).value);
+    cfg.motor_trim[i] = v;
+    document.getElementById("val-trim-" + i).textContent = v.toFixed(2);
+  }
+  cfg.deadzone_pwm = parseInt(document.getElementById("sl-deadzone").value, 10);
+  cfg.global_max_pwm = parseInt(document.getElementById("sl-globalmax").value, 10);
+  document.getElementById("val-deadzone").textContent = cfg.deadzone_pwm;
+  document.getElementById("val-globalmax").textContent = cfg.global_max_pwm;
+  api("/api/config", {
+    motor_trim: cfg.motor_trim,
+    deadzone_pwm: cfg.deadzone_pwm,
+    global_max_pwm: cfg.global_max_pwm,
+  });
+}
+function onPresetTuneChange(k) {
+  const pwm = parseInt(document.getElementById("sl-pwm-" + k).value, 10);
+  const sg = parseFloat(document.getElementById("sl-sg-" + k).value);
+  cfg.speed_presets[k].max_linear_pwm = pwm;
+  cfg.speed_presets[k].steering_gain = sg;
+  document.getElementById("val-pwm-" + k).textContent = pwm;
+  document.getElementById("val-sg-" + k).textContent = sg.toFixed(2);
+  document.getElementById("psub-" + k).textContent = `PWM ${pwm} · 조향 ${sg.toFixed(2)}`;
+  api("/api/config", { speed_presets: { [k]: { max_linear_pwm: pwm, steering_gain: sg } } });
+}
+function onPtzSlide() {
+  const pan = parseInt(document.getElementById("sl-pan").value, 10);
+  const tilt = parseInt(document.getElementById("sl-tilt").value, 10);
+  document.getElementById("val-pan").textContent = pan + "°";
+  document.getElementById("val-tilt").textContent = tilt + "°";
+  api("/api/ptz", { pan, tilt });
+}
+async function ptzHome() {
+  const d = await api("/api/ptz/home", {});
+  document.getElementById("sl-pan").value = d.ptz.pan;
+  document.getElementById("val-pan").textContent = d.ptz.pan + "°";
+  document.getElementById("sl-tilt").value = d.ptz.tilt;
+  document.getElementById("val-tilt").textContent = d.ptz.tilt + "°";
+  toast("PTZ 영점 복귀");
+}
+async function savePtzCenter() {
+  const d = await api("/api/ptz/save_center", {});
+  cfg = d.config;
+  toast(`PTZ 영점 저장 (Pan ${d.saved.pan_center}°, Tilt ${d.saved.tilt_default}°)`);
+}
+async function saveConfig() {
+  await api("/api/config/save", {});
+  toast("config.json 저장 완료!");
+}
+async function resetConfig() {
+  const d = await api("/api/config/reset", {});
+  cfg = d.config;
+  renderTuningUI();
+  toast("기본값으로 초기화됨");
+}
+
+/* Virtual Touch Joystick (Pointer Events) */
+const joyZone = document.getElementById("joy-zone");
+const joyKnob = document.getElementById("joy-knob");
+const maxR = 76;
+
+function updateJoyFromPointer(clientX, clientY) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  const wz = +(dx / maxR).toFixed(3);
+  const vx = +(-dy / maxR).toFixed(3);
+  joyCmd = { vx, vy: 0, wz };
+  sendDrive(vx, 0, wz);
+}
+function resetJoy() {
+  joyActive = false;
+  joyKnob.style.transform = "translate(-50%, -50%)";
+  sendStop();
+}
+
+joyZone.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  joyZone.setPointerCapture(e.pointerId);
+  joyActive = true;
+  updateJoyFromPointer(e.clientX, e.clientY);
+});
+joyZone.addEventListener("pointermove", (e) => {
+  if (!joyActive) return;
+  e.preventDefault();
+  updateJoyFromPointer(e.clientX, e.clientY);
+});
+joyZone.addEventListener("pointerup", resetJoy);
+joyZone.addEventListener("pointercancel", resetJoy);
+
+function computeKeyboardCmd() {
+  let vx = 0, wz = 0;
+  if (keysDown.has("KeyW") || keysDown.has("ArrowUp")) vx += 1;
+  if (keysDown.has("KeyS") || keysDown.has("ArrowDown")) vx -= 1;
+  if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) wz += 1;
+  if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) wz -= 1;
+  return { vx, vy: 0, wz };
+}
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Space") { e.preventDefault(); triggerEstop(); return; }
+  if (["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) {
+    e.preventDefault();
+    keysDown.add(e.code);
+    const c = computeKeyboardCmd();
+    sendDrive(c.vx, 0, c.wz);
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (keysDown.delete(e.code)) {
+    const c = computeKeyboardCmd();
+    if (c.vx === 0 && c.wz === 0) sendStop();
+    else sendDrive(c.vx, 0, c.wz);
+  }
+});
+
+hbTimer = setInterval(() => {
+  if (joyActive) {
+    sendDrive(joyCmd.vx, 0, joyCmd.wz);
+  } else if (keysDown.size > 0) {
+    const c = computeKeyboardCmd();
+    sendDrive(c.vx, 0, c.wz);
+  }
+}, 100);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    keysDown.clear();
+    resetJoy();
+  }
+});
+
+connectWS();
+loadConfig();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>

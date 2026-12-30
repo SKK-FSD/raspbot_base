@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b1120"/>
+  <rect x="40" y="40" width="432" height="432" rx="112" fill="#131c31" stroke="#38bdf8" stroke-width="10"/>
+  <rect x="122" y="138" width="48" height="72" rx="12" fill="#38bdf8"/>
+  <rect x="342" y="138" width="48" height="72" rx="12" fill="#38bdf8"/>
+  <rect x="122" y="242" width="48" height="72" rx="12" fill="#38bdf8"/>
+  <rect x="342" y="242" width="48" height="72" rx="12" fill="#38bdf8"/>
+  <rect x="180" y="138" width="152" height="176" rx="22" fill="#1a2540" stroke="#94a3b8" stroke-width="8"/>
+  <rect x="202" y="156" width="108" height="14" rx="7" fill="#22c55e"/>
+  <circle cx="256" cy="242" r="42" fill="#0b1120" stroke="#38bdf8" stroke-width="9"/>
+  <circle cx="256" cy="242" r="20" fill="#38bdf8"/>
+  <text x="256" y="418" text-anchor="middle" fill="#f1f5f9" font-family="sans-serif" font-weight="800" font-size="56">RASPBOT</text>
+</svg>
