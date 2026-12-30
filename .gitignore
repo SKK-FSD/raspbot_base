@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+.venv/
+config.json
+.config_*.tmp
+Raspbot_Lib.py
